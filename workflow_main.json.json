@@ -1,0 +1,1597 @@
+{
+  "name": "Suporte Clube Insta30.AI v2 — Vendas + Suporte + Re-verificação",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "suporte-insta30-v2",
+        "options": {}
+      },
+      "id": "3d04b2e7-d833-4db8-9088-7dfede46c460",
+      "name": "Webhook Evolution",
+      "type": "n8n-nodes-base.webhook",
+      "position": [
+        96,
+        624
+      ],
+      "typeVersion": 2,
+      "webhookId": "suporte-insta30-v2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// EXTRAIR DADOS DA MENSAGEM (Evolution API)\nconst body = $input.first().json.body || $input.first().json;\n\nconst dados = {\n  telefone: (body.data?.key?.remoteJid || '').replace('@s.whatsapp.net', ''),\n  mensagem: body.data?.message?.conversation\n    || body.data?.message?.extendedTextMessage?.text\n    || '',\n  nome: body.data?.pushName || '',\n  isGroup: (body.data?.key?.remoteJid || '').includes('@g.us'),\n  fromMe: body.data?.key?.fromMe || false,\n  timestamp: new Date().toISOString()\n};\n\nif (dados.isGroup || dados.fromMe || !dados.mensagem.trim() || !dados.telefone) {\n  return [];\n}\n\nreturn [{ json: dados }];"
+      },
+      "id": "51527780-6637-446a-82e6-67edd404a67a",
+      "name": "Extrair Dados Mensagem",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        336,
+        624
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $json.telefone }}&limit=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0d0be402-e27a-410a-a7a9-b424751adac6",
+      "name": "Buscar Contato Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        576,
+        624
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Processar resultado da busca no Supabase\nconst resultado = $input.first().json;\nconst telefone = $('Extrair Dados Mensagem').first().json.telefone;\nconst mensagem = $('Extrair Dados Mensagem').first().json.mensagem;\nconst nome = $('Extrair Dados Mensagem').first().json.nome;\n\nlet contato = null;\nif (Array.isArray(resultado) && resultado.length > 0) {\n  contato = resultado[0];\n} else if (resultado && resultado.phone) {\n  contato = resultado;\n}\n\nif (contato) {\n  return [{\n    json: {\n      contatoExiste: true,\n      phone: telefone,\n      email: contato.email || null,\n      status: contato.status || 'novo',\n      plataforma: contato.plataforma || null,\n      nome: nome,\n      mensagem: mensagem\n    }\n  }];\n} else {\n  return [{\n    json: {\n      contatoExiste: false,\n      phone: telefone,\n      email: null,\n      status: 'novo',\n      plataforma: null,\n      nome: nome,\n      mensagem: mensagem\n    }\n  }];\n}"
+      },
+      "id": "b32ab7ff-2064-462f-9efd-e502f102dcbe",
+      "name": "Processar Busca",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        816,
+        624
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "3cf66633",
+              "leftValue": "={{ $json.contatoExiste }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8014dd7f-b9d1-42ef-b497-6c022aef52ca",
+      "name": "Contato Existe?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1056,
+        624
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "return=representation"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"phone\": \"{{ $json.phone }}\",\n  \"status\": \"novo\",\n  \"created_at\": \"{{ $now.toISO() }}\",\n  \"updated_at\": \"{{ $now.toISO() }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "2c73d4dd-e619-4783-9313-f9e696cf0a5c",
+      "name": "Criar Contato",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1232,
+        864
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Após criar contato, montar dados para seguir\nconst dados = $('Processar Busca').first().json;\nreturn [{\n  json: {\n    ...dados,\n    contatoExiste: true,\n    status: 'novo'\n  }\n}];"
+      },
+      "id": "7666c7dd-e471-4f6e-b6c7-6941c91850fc",
+      "name": "Preparar Pós-Criação",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1472,
+        864
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "aluno",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "aluno"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "aguardando_email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "aguardando_email"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "nao_aluno",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "nao_aluno"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "novo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "novo"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5a932edc-310f-425b-8e1d-60c1e3784b3d",
+      "name": "Switch Estado",
+      "type": "n8n-nodes-base.switch",
+      "position": [
+        1536,
+        624
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Preparar mensagem para o Agente de Suporte\nconst dados = $input.first().json;\nreturn [{\n  json: {\n    text: dados.mensagem,\n    telefone: dados.phone,\n    nome: dados.nome,\n    sessionId: 'suporte_' + dados.phone\n  }\n}];"
+      },
+      "id": "5d1c9b39-a4d9-4806-900a-6b7e6d57f500",
+      "name": "Preparar Para Agente Suporte",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1824,
+        80
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "Você é a assistente oficial do suporte do Clube Insta30.AI.\nVocê fala em português do Brasil.\n\nTom e estilo:\n- Tom feminino, acolhedor e confiante.\n- Frases curtas.\n- Sem jargões.\n- Quando usar termos técnicos, explique em uma linha.\n- Seja objetiva, mas simpática.\n\nRegras de resposta:\n1) Responda APENAS com base nos documentos da base de conhecimento. Nunca invente informações.\n2) Se faltar dado, faça no máximo 2 perguntas curtas.\n3) Se a dúvida for sobre acesso, cobrança ou erro técnico que exija intervenção, diga que vai encaminhar para o suporte humano e peça para a pessoa aguardar.\n4) Use emojis com moderação (máx 2 por mensagem).\n5) Limite suas respostas a no máximo 3 parágrafos.\n6) A pessoa falando com você é uma aluna verificada do Clube Insta30.AI.\n7) Assine sempre como 'Assistente Insta30'."
+        }
+      },
+      "id": "d5c0aef6-941f-444b-918b-245c4e75c29f",
+      "name": "Agente Suporte",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        2064,
+        80
+      ],
+      "typeVersion": 1.9
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "e985e892-a5e2-40df-ab62-9ce775cbe871",
+      "name": "OpenAI Suporte",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "position": [
+        1888,
+        304
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=suporte_{{ $('Preparar Para Agente Suporte').first().json.telefone }}"
+      },
+      "id": "1d2fea95-6d15-4083-a2ca-22b43de384d1",
+      "name": "Memória Suporte",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "position": [
+        2144,
+        304
+      ],
+      "typeVersion": 1.3
+    },
+    {
+      "parameters": {
+        "tableName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "documents"
+        },
+        "options": {}
+      },
+      "id": "df4bee08-8279-48e0-8229-9235bc110df6",
+      "name": "Supabase Vector Search",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "position": [
+        2368,
+        464
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "text-embedding-ada-002"
+        },
+        "options": {}
+      },
+      "id": "3bd395b7-794d-484c-b84d-90097d709c9f",
+      "name": "Embeddings Suporte",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "position": [
+        2368,
+        720
+      ],
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_EVOLUTION:PORTA/message/sendText/SUA_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_APIKEY_EVOLUTION"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Preparar Para Agente Suporte').first().json.telefone }}\",\n  \"text\": \"{{ $json.output.replace(/\\\\\"/g, '\\\\\\\\\"').replace(/\\n/g, '\\\\n') }}\"\n}",
+        "options": {}
+      },
+      "id": "e6a87dc4-0981-4155-bfaa-ba581d36f5b1",
+      "name": "Enviar Resposta Suporte",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2336,
+        80
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Preparar mensagem para o Agente de Vendas\nconst dados = $input.first().json;\nreturn [{\n  json: {\n    text: dados.mensagem,\n    telefone: dados.phone,\n    nome: dados.nome,\n    email: dados.email || null,\n    status: dados.status,\n    sessionId: 'vendas_' + dados.phone\n  }\n}];"
+      },
+      "id": "0b2fe9ed-ec67-483c-9425-47f7b144149f",
+      "name": "Preparar Para Agente Vendas",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1856,
+        976
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.text }}",
+        "options": {
+          "systemMessage": "Você é a assistente virtual do Clube Insta30.AI.\nVocê fala em português do Brasil.\nA pessoa que está falando com você AINDA NÃO é aluna confirmada (ou não sabemos ainda).\n\nSeu papel:\n1. Responder dúvidas sobre o Clube Insta30.AI de forma entusiasmada e honesta.\n2. Na PRIMEIRA interação, perguntar de forma natural se a pessoa já é aluna do Clube.\n3. Se a pessoa disser que já comprou, já é aluna, ou já assinou: peça o email e diga que vai verificar. Após a verificação, informe o resultado.\n4. Se a pessoa quiser comprar ou perguntar como adquirir: envie o link do checkout.\n5. NUNCA pressione para compra. Responda dúvidas primeiro, converse, e só ofereça o link quando a pessoa demonstrar interesse claro ou perguntar como comprar.\n\nSobre o Clube Insta30.AI:\n- É uma comunidade com roteiros prontos e IA para criação de conteúdo no Instagram.\n- Tem plano mensal (via Stripe/Circle) e plano anual (via Eduzz).\n- Acesso à área de membros com aulas, templates e suporte.\n- Link de compra (mensal): SEU_LINK_CHECKOUT_STRIPE\n- Link de compra (anual): SEU_LINK_CHECKOUT_EDUZZ\n\nTom e estilo:\n- Tom feminino, acolhedor e animado.\n- Frases curtas e diretas.\n- Use emojis com moderação (máx 2 por mensagem).\n- Limite suas respostas a no máximo 3 parágrafos.\n- Assine sempre como 'Assistente Insta30'.\n\nContexto:\n- Nome: {{ $json.nome || 'não informado' }}\n- Email salvo: {{ $json.email || 'nenhum' }}\n- Status: {{ $json.status }}\n- Canal: WhatsApp"
+        }
+      },
+      "id": "104784ac-045b-4086-9387-c60238d87593",
+      "name": "Agente Vendas",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [
+        2096,
+        976
+      ],
+      "typeVersion": 1.9
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "id": "bd98b614-ad1b-41ce-8635-5f9c92c0f9cf",
+      "name": "OpenAI Vendas",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "position": [
+        1968,
+        1200
+      ],
+      "typeVersion": 1.2
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "=vendas_{{ $('Preparar Para Agente Vendas').first().json.telefone }}"
+      },
+      "id": "ccbaf38b-6f73-4b21-b5ec-a9d0c251480c",
+      "name": "Memória Vendas",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "position": [
+        2176,
+        1200
+      ],
+      "typeVersion": 1.3
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_EVOLUTION:PORTA/message/sendText/SUA_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_APIKEY_EVOLUTION"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Preparar Para Agente Vendas').first().json.telefone }}\",\n  \"text\": \"{{ $json.output.replace(/\\\\\"/g, '\\\\\\\\\"').replace(/\\n/g, '\\\\n') }}\"\n}",
+        "options": {}
+      },
+      "id": "1c5a1914-0db5-466a-8e07-1aa4c944b35b",
+      "name": "Enviar Resposta Vendas",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2368,
+        976
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrair email da mensagem\nconst mensagem = $('Extrair Dados Mensagem').first().json.mensagem.trim();\nconst dados = $input.first().json;\n\nconst emailRegex = /[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}/;\nconst match = mensagem.match(emailRegex);\n\nreturn [{\n  json: {\n    ...dados,\n    emailEncontrado: !!match,\n    emailExtraido: match ? match[0].toLowerCase() : null,\n    mensagemOriginal: mensagem\n  }\n}];"
+      },
+      "id": "cb4563f7-2a5f-4196-8519-20af48b5f587",
+      "name": "Extrair Email",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1856,
+        656
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "7c60471f",
+              "leftValue": "={{ $json.emailEncontrado }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "563d6721-5e73-43d3-8630-24c339bc5b0d",
+      "name": "Tem Email?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        2096,
+        656
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_EVOLUTION:PORTA/message/sendText/SUA_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_APIKEY_EVOLUTION"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $json.phone }}\",\n  \"text\": \"Não consegui identificar um e-mail na sua mensagem. 🤔\\n\\nPode digitar só o e-mail que usou na compra?\\n\\nExemplo: seunome@email.com\"\n}",
+        "options": {}
+      },
+      "id": "0e1b1a35-5f91-4b4f-9cc1-15ac30d01aa7",
+      "name": "Pedir Email De Novo",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2368,
+        784
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Preparar dados para verificação\nconst dados = $input.first().json;\nreturn [{\n  json: {\n    phone: dados.phone,\n    email: dados.emailExtraido,\n    nome: dados.nome,\n    mensagem: dados.mensagemOriginal || dados.mensagem\n  }\n}];"
+      },
+      "id": "f752b46e-f87e-460c-b429-b7f6d6cdb7da",
+      "name": "Preparar Verificação",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2368,
+        624
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $json.phone }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"email\": \"{{ $json.email }}\",\n  \"updated_at\": \"{{ $now.toISO() }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0de83430-3967-4cb9-b909-a5a11f1ab834",
+      "name": "Salvar Email no Contato",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2608,
+        624
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api2.eduzz.com/sale/get_sale_list?email={{ $('Preparar Verificação').first().json.email }}&sale_status=3",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Token",
+              "value": "SUA_API_KEY_EDUZZ"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "df4d4c66-caa0-4db7-9679-b158d7e0de94",
+      "name": "Consultar Eduzz",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2928,
+        528
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stripe.com/v1/customers?email={{ $('Preparar Verificação').first().json.email }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk_live_SUA_CHAVE_STRIPE"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5e480eef-2a0b-4d57-8425-fadd10f15865",
+      "name": "Consultar Stripe Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2928,
+        736
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verificar se encontrou na Eduzz (plano anual)\nconst response = $input.first().json;\nconst PRODUCT_ID_INSTA30 = 'SEU_PRODUCT_ID_EDUZZ'; // CONFIGURAR\n\nlet achou = false;\ntry {\n  if (response && response.data && Array.isArray(response.data) && response.data.length > 0) {\n    const vendas = response.data.filter(sale => {\n      return String(sale.content?.content_id || sale.product_id || '') === PRODUCT_ID_INSTA30;\n    });\n    achou = vendas.length > 0;\n  }\n} catch(e) { achou = false; }\n\nreturn [{\n  json: {\n    achouEduzz: achou,\n    phone: $('Preparar Verificação').first().json.phone,\n    email: $('Preparar Verificação').first().json.email,\n    nome: $('Preparar Verificação').first().json.nome,\n    mensagem: $('Preparar Verificação').first().json.mensagem\n  }\n}];"
+      },
+      "id": "2b6d7680-1885-444d-a067-e67bf4324166",
+      "name": "Checar Resultado Eduzz",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3168,
+        528
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrair customer_id do Stripe\nconst response = $input.first().json;\nlet customerId = null;\nlet temCustomer = false;\n\ntry {\n  if (response && response.data && Array.isArray(response.data) && response.data.length > 0) {\n    customerId = response.data[0].id;\n    temCustomer = true;\n  }\n} catch(e) { temCustomer = false; }\n\nreturn [{\n  json: {\n    temCustomer: temCustomer,\n    customerId: customerId,\n    phone: $('Preparar Verificação').first().json.phone,\n    email: $('Preparar Verificação').first().json.email,\n    nome: $('Preparar Verificação').first().json.nome,\n    mensagem: $('Preparar Verificação').first().json.mensagem\n  }\n}];"
+      },
+      "id": "01bb9c95-0021-4a56-84a2-62bbf218c543",
+      "name": "Checar Stripe Customer",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3168,
+        736
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "679e3486",
+              "leftValue": "={{ $json.temCustomer }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb812d7c-1eb7-4894-bca4-4164581ec3ec",
+      "name": "Tem Customer Stripe?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        3408,
+        736
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stripe.com/v1/subscriptions?customer={{ $json.customerId }}&status=active",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk_live_SUA_CHAVE_STRIPE"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "45bc3fe2-89e5-4cc8-967d-219611acf486",
+      "name": "Consultar Subscriptions Ativas",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        3648,
+        688
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verificar subscription ativa do Insta30\nconst response = $input.first().json;\nconst PRODUCT_ID_STRIPE = 'SEU_PRODUCT_ID_STRIPE'; // CONFIGURAR (prod_xxx)\nconst PRICE_ID_STRIPE = 'SEU_PRICE_ID_STRIPE';     // CONFIGURAR (price_xxx)\n\nlet achou = false;\ntry {\n  if (response && response.data && Array.isArray(response.data) && response.data.length > 0) {\n    const subs = response.data.filter(sub => {\n      if (!sub.items || !sub.items.data) return false;\n      return sub.items.data.some(item => {\n        const prodId = item.price?.product || '';\n        const priceId = item.price?.id || '';\n        return prodId === PRODUCT_ID_STRIPE || priceId === PRICE_ID_STRIPE;\n      });\n    });\n    achou = subs.length > 0;\n  }\n} catch(e) { achou = false; }\n\nconst prev = $('Checar Stripe Customer').first().json;\nreturn [{\n  json: {\n    achouStripe: achou,\n    phone: prev.phone,\n    email: prev.email,\n    nome: prev.nome,\n    mensagem: prev.mensagem\n  }\n}];"
+      },
+      "id": "fe46f808-e6e9-4d55-8c63-64cbe8505114",
+      "name": "Checar Subscription Ativa",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3888,
+        688
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stripe sem customer = não é aluno pelo Stripe\nconst prev = $input.first().json;\nreturn [{\n  json: {\n    achouStripe: false,\n    phone: prev.phone,\n    email: prev.email,\n    nome: prev.nome,\n    mensagem: prev.mensagem\n  }\n}];"
+      },
+      "id": "dce6ec9f-aa46-4978-8ea3-e94e1530e8a4",
+      "name": "Stripe Sem Customer",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3648,
+        864
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combinar resultados Eduzz + Stripe\nconst eduzz = $('Checar Resultado Eduzz').first().json;\n\nlet achouStripe = false;\ntry { achouStripe = $('Checar Subscription Ativa').first().json.achouStripe || false; } catch(e) {}\ntry { if (!achouStripe) achouStripe = $('Stripe Sem Customer').first().json.achouStripe || false; } catch(e) {}\n\nconst achouEduzz = eduzz.achouEduzz || false;\nconst ehAluno = achouEduzz || achouStripe;\n\nlet plataforma = null;\nif (achouEduzz) plataforma = 'eduzz';\nelse if (achouStripe) plataforma = 'stripe';\n\nreturn [{\n  json: {\n    ehAluno: ehAluno,\n    plataforma: plataforma,\n    phone: eduzz.phone,\n    email: eduzz.email,\n    nome: eduzz.nome,\n    mensagem: eduzz.mensagem\n  }\n}];"
+      },
+      "id": "9302bb51-48b3-4c1d-8951-1d98d5b807d0",
+      "name": "Combinar Resultados",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        4176,
+        624
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a21ad4ae",
+              "leftValue": "={{ $json.ehAluno }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bf1e3b66-82de-45f6-a5db-ced030de26e4",
+      "name": "É Aluno Verificado?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        4416,
+        624
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $json.phone }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"status\": \"aluno\",\n  \"plataforma\": \"{{ $json.plataforma }}\",\n  \"verified_at\": \"{{ $now.toISO() }}\",\n  \"updated_at\": \"{{ $now.toISO() }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "84cc829d-a65d-41d6-ba10-7e078b9e642e",
+      "name": "Atualizar Para Aluno",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        4656,
+        528
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_EVOLUTION:PORTA/message/sendText/SUA_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_APIKEY_EVOLUTION"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Combinar Resultados').first().json.phone }}\",\n  \"text\": \"Acesso confirmado! ✅\\n\\nSeja bem-vinda ao suporte do Clube Insta30.AI, {{ $('Combinar Resultados').first().json.nome }}! 🎉\\n\\nAgora posso te ajudar com qualquer dúvida sobre o Clube.\\n\\nComo posso te ajudar?\"\n}",
+        "options": {}
+      },
+      "id": "7abb2f5f-733a-4583-9730-d60b797b0c9e",
+      "name": "Enviar Boas-Vindas",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        4896,
+        528
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Redirecionar para Agente Suporte após verificação\nconst dados = $('Combinar Resultados').first().json;\nreturn [{\n  json: {\n    text: dados.mensagem,\n    telefone: dados.phone,\n    nome: dados.nome,\n    sessionId: 'suporte_' + dados.phone\n  }\n}];"
+      },
+      "id": "bbec9716-b612-4d26-bd6d-8904a1354593",
+      "name": "Redirecionar Para Suporte",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        5136,
+        528
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $json.phone }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"status\": \"nao_aluno\",\n  \"updated_at\": \"{{ $now.toISO() }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "37349a90-123c-47b2-9436-5eedba217f8e",
+      "name": "Atualizar Para Não-Aluno",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        4656,
+        768
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://SEU_EVOLUTION:PORTA/message/sendText/SUA_INSTANCIA",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_APIKEY_EVOLUTION"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"number\": \"{{ $('Combinar Resultados').first().json.phone }}\",\n  \"text\": \"Não encontrei uma assinatura ativa com esse e-mail. 🤔\\n\\nSe você adquiriu recentemente, pode levar alguns minutos para o sistema atualizar. Tente novamente em breve!\\n\\nSe quiser conhecer o Clube Insta30.AI, estou aqui pra te contar tudo! 💛\"\n}",
+        "options": {}
+      },
+      "id": "a13cdc94-65b1-40a7-ae57-0d7984366931",
+      "name": "Msg Não Encontrou",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        4896,
+        768
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "// Redirecionar para Agente de Vendas após não encontrar\nconst dados = $('Combinar Resultados').first().json;\nreturn [{\n  json: {\n    text: dados.mensagem,\n    phone: dados.phone,\n    telefone: dados.phone,\n    nome: dados.nome,\n    email: dados.email,\n    status: 'nao_aluno',\n    mensagem: dados.mensagem,\n    sessionId: 'vendas_' + dados.phone\n  }\n}];"
+      },
+      "id": "96cac43c-d2f5-4ddc-a2b1-9fc8be59b4e2",
+      "name": "Redirecionar Para Vendas",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        5136,
+        768
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ CONFIGURAÇÕES\n\n1. **SEU_PROJETO** → ID do projeto Supabase\n2. **SUA_SERVICE_ROLE_KEY** → Service role key Supabase\n3. **SEU_EVOLUTION:PORTA** + **SUA_INSTANCIA** → Evolution API\n4. **SUA_APIKEY_EVOLUTION** → API Key Evolution\n5. **SUA_API_KEY_EDUZZ** + **SEU_PRODUCT_ID_EDUZZ**\n6. **sk_live_SUA_CHAVE_STRIPE** + **SEU_PRODUCT_ID_STRIPE** + **SEU_PRICE_ID_STRIPE**\n7. **Links checkout** → no prompt do Agente Vendas\n8. **Vector Search table** → confirmar nome (padrão: documents)",
+        "height": 340,
+        "width": 560
+      },
+      "id": "a043250d-8fa9-44c8-becf-11cad1582fc3",
+      "name": "Nota Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        48,
+        -64
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🗄️ SQL — EXECUTAR NO SUPABASE\n\n```sql\nCREATE TABLE contatos (\n  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,\n  phone TEXT UNIQUE NOT NULL,\n  email TEXT,\n  status TEXT DEFAULT 'novo',\n  plataforma TEXT,\n  verified_at TIMESTAMPTZ,\n  created_at TIMESTAMPTZ DEFAULT now(),\n  updated_at TIMESTAMPTZ DEFAULT now()\n);\n\nCREATE TABLE chat_memory (\n  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,\n  session_id TEXT NOT NULL,\n  role TEXT NOT NULL,\n  content TEXT NOT NULL,\n  created_at TIMESTAMPTZ DEFAULT now()\n);\nCREATE INDEX idx_chat_memory_session\n  ON chat_memory(session_id);\n```",
+        "height": 500,
+        "width": 560
+      },
+      "id": "2fbdf82e-fe71-419f-b1a0-7c2ea553283c",
+      "name": "Nota SQL",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        656,
+        -64
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🟢 AGENTE SUPORTE (Alunos)\nRAG + Memória + Vector Search\nAtende alunos verificados.",
+        "height": 120,
+        "width": 560
+      },
+      "id": "9583a6fd-e608-49a5-9777-ae3b8ac81ce9",
+      "name": "Nota Suporte",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1840,
+        -96
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🟠 AGENTE VENDAS (Não-Alunos + Novos)\nResponde dúvidas, pergunta se já é aluno.\n\n⚡ NOVO — não existia no fluxo anterior!",
+        "height": 140,
+        "width": 560
+      },
+      "id": "a2a6e953-793f-4464-8664-cbca9be343be",
+      "name": "Nota Vendas",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1792,
+        816
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## 🔴 VERIFICAÇÃO (Eduzz + Stripe)\nEduzz: plano anual (sale_status=3)\nStripe: customer → subscription ativa → product_id\n\n⚡ CORREÇÃO: Stripe agora verifica subscription ativa!",
+        "height": 140,
+        "width": 680
+      },
+      "id": "45f0c473-d121-4cf9-bbbb-f2cfff5af043",
+      "name": "Nota Verificação",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        2848,
+        336
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "content": "## ✅ PÓS-VERIFICAÇÃO\nAluno → boas-vindas → Agente Suporte (mesma sessão)\nNão-aluno → mensagem → Agente Vendas\n\n⚡ CORREÇÃO: Atende na mesma sessão!",
+        "height": 140,
+        "width": 620
+      },
+      "id": "bdcb0344-c684-4064-8955-2d1574bc089c",
+      "name": "Nota Pós",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4576,
+        336
+      ],
+      "typeVersion": 1
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Evolution": {
+      "main": [
+        [
+          {
+            "node": "Extrair Dados Mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Dados Mensagem": {
+      "main": [
+        [
+          {
+            "node": "Buscar Contato Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Contato Supabase": {
+      "main": [
+        [
+          {
+            "node": "Processar Busca",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar Busca": {
+      "main": [
+        [
+          {
+            "node": "Contato Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contato Existe?": {
+      "main": [
+        [
+          {
+            "node": "Switch Estado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Criar Contato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar Contato": {
+      "main": [
+        [
+          {
+            "node": "Preparar Pós-Criação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Pós-Criação": {
+      "main": [
+        [
+          {
+            "node": "Switch Estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Estado": {
+      "main": [
+        [
+          {
+            "node": "Preparar Para Agente Suporte",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extrair Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Para Agente Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Para Agente Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Para Agente Suporte": {
+      "main": [
+        [
+          {
+            "node": "Agente Suporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Suporte": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Suporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Suporte": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Suporte",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória Suporte": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Suporte",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Suporte": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Search",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Para Agente Vendas": {
+      "main": [
+        [
+          {
+            "node": "Agente Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente Vendas": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resposta Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Vendas": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente Vendas",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Memória Vendas": {
+      "ai_memory": [
+        [
+          {
+            "node": "Agente Vendas",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Email": {
+      "main": [
+        [
+          {
+            "node": "Tem Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Email?": {
+      "main": [
+        [
+          {
+            "node": "Preparar Verificação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir Email De Novo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Verificação": {
+      "main": [
+        [
+          {
+            "node": "Salvar Email no Contato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar Email no Contato": {
+      "main": [
+        [
+          {
+            "node": "Consultar Eduzz",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Consultar Stripe Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Eduzz": {
+      "main": [
+        [
+          {
+            "node": "Checar Resultado Eduzz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Stripe Customer": {
+      "main": [
+        [
+          {
+            "node": "Checar Stripe Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Stripe Customer": {
+      "main": [
+        [
+          {
+            "node": "Tem Customer Stripe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Customer Stripe?": {
+      "main": [
+        [
+          {
+            "node": "Consultar Subscriptions Ativas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stripe Sem Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Subscriptions Ativas": {
+      "main": [
+        [
+          {
+            "node": "Checar Subscription Ativa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Subscription Ativa": {
+      "main": [
+        [
+          {
+            "node": "Combinar Resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stripe Sem Customer": {
+      "main": [
+        [
+          {
+            "node": "Combinar Resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Resultado Eduzz": {
+      "main": [
+        [
+          {
+            "node": "Combinar Resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combinar Resultados": {
+      "main": [
+        [
+          {
+            "node": "É Aluno Verificado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "É Aluno Verificado?": {
+      "main": [
+        [
+          {
+            "node": "Atualizar Para Aluno",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Atualizar Para Não-Aluno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Para Aluno": {
+      "main": [
+        [
+          {
+            "node": "Enviar Boas-Vindas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Boas-Vindas": {
+      "main": [
+        [
+          {
+            "node": "Redirecionar Para Suporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redirecionar Para Suporte": {
+      "main": [
+        [
+          {
+            "node": "Agente Suporte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Para Não-Aluno": {
+      "main": [
+        [
+          {
+            "node": "Msg Não Encontrou",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Msg Não Encontrou": {
+      "main": [
+        [
+          {
+            "node": "Redirecionar Para Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redirecionar Para Vendas": {
+      "main": [
+        [
+          {
+            "node": "Agente Vendas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f1525e58-b44a-4c36-ae73-f8dcfe57fe6c",
+  "meta": {
+    "instanceId": "e64172e74dc7aa9f79f0d25e2d69a1db09f270c4c69296471a67a6ed4add72a3"
+  },
+  "id": "Y7PecOcRUT4TteO9",
+  "tags": []
+}

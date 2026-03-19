@@ -1,0 +1,623 @@
+{
+  "name": "[Suporte Mousa] Tool - Verificar Aluno (Sub-workflow)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "3fdf61c6-c348-40a6-ba22-2a0c2911cbe2",
+      "name": "Quando Chamado",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "position": [
+        400,
+        0
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst phone = input.phone || '';\nconst emailParam = input.email || null;\nreturn [{ json: { phone, emailParam } }];"
+      },
+      "id": "a8aa8124-6312-4dd5-bd01-c3c964491fd0",
+      "name": "Extrair Parâmetros",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        640,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $json.phone }}&limit=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "44726096-f7a3-4af2-a8d9-921a84edbab0",
+      "name": "Buscar Contato",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        880,
+        0
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "const params = $('Extrair Parâmetros').first().json;\nconst resultado = $input.first().json;\nlet emailSalvo = null;\nif (Array.isArray(resultado) && resultado.length > 0) {\n  emailSalvo = resultado[0].email;\n} else if (resultado && resultado.email) {\n  emailSalvo = resultado.email;\n}\nconst emailFinal = params.emailParam || emailSalvo;\nif (!emailFinal) {\n  return [{ json: { verificado: false, plataforma: null, erro: 'sem_email', mensagem: 'Sem email para verificar. Peça o email ao usuário.' } }];\n}\nreturn [{ json: { phone: params.phone, email: emailFinal, temEmail: true } }];"
+      },
+      "id": "c5025332-b25a-420a-bb90-c703a99fbc6f",
+      "name": "Determinar Email",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1120,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.temEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fca50649-ce5f-44a0-86ce-4f790c3e504b",
+      "name": "Tem Email?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        1360,
+        0
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api2.eduzz.com/sale/get_sale_list?email={{ $(\"Determinar Email\").first().json.email }}&sale_status=3",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Token",
+              "value": "SUA_API_KEY_EDUZZ"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "879f7186-fef7-4f06-b5fa-f98b2ad423b2",
+      "name": "Verificar Eduzz",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1632,
+        -112
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stripe.com/v1/customers?email={{ $(\"Determinar Email\").first().json.email }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk_live_SUA_CHAVE_STRIPE"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "c768b5d0-f715-4c22-aef1-f11a271fe6ab",
+      "name": "Verificar Stripe Customer",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1632,
+        128
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst PRODUCT_ID = 'SEU_PRODUCT_ID_EDUZZ';\nlet achou = false;\ntry {\n  if (response?.data?.length > 0) {\n    achou = response.data.some(s => String(s.content?.content_id || s.product_id || '') === PRODUCT_ID);\n  }\n} catch(e) {}\nreturn [{ json: { achouEduzz: achou } }];"
+      },
+      "id": "05324d82-595a-4cba-9258-239baa60fbf5",
+      "name": "Checar Eduzz",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1872,
+        -112
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nlet customerId = null;\ntry { if (response?.data?.length > 0) customerId = response.data[0].id; } catch(e) {}\nreturn [{ json: { customerId, temCustomer: !!customerId } }];"
+      },
+      "id": "79a000ee-d01c-447f-b230-7bf67cfd9f02",
+      "name": "Checar Stripe",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1872,
+        128
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.temCustomer }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dc3cb19e-0584-4658-9e4a-20cc0d7e1813",
+      "name": "Tem Customer?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        2112,
+        128
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "url": "=https://api.stripe.com/v1/subscriptions?customer={{ $json.customerId }}&status=active",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer sk_live_SUA_CHAVE_STRIPE"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "2c106eba-01e4-46db-8a86-c3b67248d1e8",
+      "name": "Buscar Subscriptions",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        2352,
+        64
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst PRODUCT_ID = 'SEU_PRODUCT_ID_STRIPE';\nconst PRICE_ID = 'SEU_PRICE_ID_STRIPE';\nlet achou = false;\ntry {\n  if (response?.data?.length > 0) {\n    achou = response.data.some(sub =>\n      sub.items?.data?.some(item =>\n        (item.price?.product || '') === PRODUCT_ID || (item.price?.id || '') === PRICE_ID\n      )\n    );\n  }\n} catch(e) {}\nreturn [{ json: { achouStripe: achou } }];"
+      },
+      "id": "00a08193-0e52-401e-bc18-5270876611ce",
+      "name": "Checar Subscription",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2592,
+        64
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { achouStripe: false } }];"
+      },
+      "id": "4f68f850-e200-49f9-a3f7-a6fe0a4bd759",
+      "name": "Stripe Sem Customer",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2352,
+        240
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "const eduzz = $('Checar Eduzz').first().json;\nlet achouStripe = false;\ntry { achouStripe = $('Checar Subscription').first().json.achouStripe || false; } catch(e) {}\ntry { if (!achouStripe) achouStripe = $('Stripe Sem Customer').first().json.achouStripe || false; } catch(e) {}\n\nconst achouEduzz = eduzz.achouEduzz || false;\nconst ehAluno = achouEduzz || achouStripe;\nlet plataforma = null;\nif (achouEduzz) plataforma = 'eduzz';\nelse if (achouStripe) plataforma = 'stripe';\n\nconst phone = $('Determinar Email').first().json.phone;\nconst email = $('Determinar Email').first().json.email;\n\nreturn [{\n  json: {\n    verificado: ehAluno,\n    plataforma: plataforma,\n    phone: phone,\n    email: email,\n    mensagem: ehAluno\n      ? 'Verificação confirmada! A pessoa é aluna (plataforma: ' + plataforma + ').'\n      : 'Não encontrei assinatura ativa com esse email.'\n  }\n}];"
+      },
+      "id": "e0c0b4a9-9f85-4762-a47d-b1b3884be38e",
+      "name": "Montar Resultado",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        2880,
+        0
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c3",
+              "leftValue": "={{ $json.verificado }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5901749b-ed8b-4644-aa4b-d7a53e942161",
+      "name": "Verificado?",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        3120,
+        0
+      ],
+      "typeVersion": 2.2
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://SEU_PROJETO.supabase.co/rest/v1/contatos?phone=eq.{{ $(\"Montar Resultado\").first().json.phone }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer SUA_SERVICE_ROLE_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"status\": \"aluno\",\n  \"email\": \"{{ $(\"Montar Resultado\").first().json.email }}\",\n  \"plataforma\": \"{{ $(\"Montar Resultado\").first().json.plataforma }}\",\n  \"verified_at\": \"{{ $now.toISO() }}\",\n  \"updated_at\": \"{{ $now.toISO() }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "37fd4d5a-9a93-4f7e-9d99-73bfafc50b44",
+      "name": "Promover Para Aluno",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        3360,
+        -80
+      ],
+      "typeVersion": 4.2
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $('Montar Resultado').first().json;\nreturn [{ json: { verificado: true, plataforma: res.plataforma, mensagem: res.mensagem } }];"
+      },
+      "id": "fa78c36e-6c24-4390-a057-a528ccbff2c7",
+      "name": "Retorno É Aluno",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3600,
+        -80
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $('Montar Resultado').first().json;\nreturn [{ json: { verificado: false, plataforma: null, mensagem: res.mensagem } }];"
+      },
+      "id": "ed11241e-14be-451d-b41b-ea83d383b1f3",
+      "name": "Retorno Não É Aluno",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        3360,
+        144
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "content": "## 🔧 Tool: verificar_aluno\n\nSub-workflow chamado pelo Agente de Vendas.\nRecebe: phone + email (opcional)\nRetorna: { verificado, plataforma, mensagem }",
+        "width": 500
+      },
+      "id": "170b8e2f-25b4-4373-abc3-dd43b376d31d",
+      "name": "Nota Tool",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        352,
+        -224
+      ],
+      "typeVersion": 1
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Quando Chamado": {
+      "main": [
+        [
+          {
+            "node": "Extrair Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Buscar Contato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Contato": {
+      "main": [
+        [
+          {
+            "node": "Determinar Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determinar Email": {
+      "main": [
+        [
+          {
+            "node": "Tem Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Email?": {
+      "main": [
+        [
+          {
+            "node": "Verificar Eduzz",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Verificar Stripe Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Eduzz": {
+      "main": [
+        [
+          {
+            "node": "Checar Eduzz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Stripe Customer": {
+      "main": [
+        [
+          {
+            "node": "Checar Stripe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Stripe": {
+      "main": [
+        [
+          {
+            "node": "Tem Customer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Customer?": {
+      "main": [
+        [
+          {
+            "node": "Buscar Subscriptions",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stripe Sem Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Subscriptions": {
+      "main": [
+        [
+          {
+            "node": "Checar Subscription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Subscription": {
+      "main": [
+        [
+          {
+            "node": "Montar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stripe Sem Customer": {
+      "main": [
+        [
+          {
+            "node": "Montar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Eduzz": {
+      "main": [
+        [
+          {
+            "node": "Montar Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar Resultado": {
+      "main": [
+        [
+          {
+            "node": "Verificado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificado?": {
+      "main": [
+        [
+          {
+            "node": "Promover Para Aluno",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retorno Não É Aluno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Promover Para Aluno": {
+      "main": [
+        [
+          {
+            "node": "Retorno É Aluno",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "bfb7278d-9e6c-4e31-acda-fdf63208e2e9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e64172e74dc7aa9f79f0d25e2d69a1db09f270c4c69296471a67a6ed4add72a3"
+  },
+  "id": "IwuDvkb9RFZ09dpc",
+  "tags": []
+}

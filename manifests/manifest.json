@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12",
+  "version": "2.0.0",
+  "description": "Manifesto de provisionamento do Clube Insta30.AI — define workflows, credenciais e variáveis por instância",
+  "workflows": [
+    {
+      "key": "workflow_main",
+      "file": "workflow_main.json",
+      "n8nId": "Y7PecOcRUT4TteO9",
+      "name": "Suporte Clube Insta30.AI v2 — Vendas + Suporte + Re-verificação",
+      "description": "Workflow principal: webhook Evolution → roteamento por status → Agente Suporte/Vendas + verificação Eduzz/Stripe",
+      "webhookPath": "suporte-insta30-v2",
+      "required": true
+    },
+    {
+      "key": "workflow_verificar_aluno",
+      "file": "workflow_verificar_aluno.json",
+      "n8nId": "IwuDvkb9RFZ09dpc",
+      "name": "[Suporte Mousa] Tool - Verificar Aluno (Sub-workflow)",
+      "description": "Sub-workflow chamado pelo Agente de Vendas. Recebe phone + email, verifica Eduzz/Stripe, retorna { verificado, plataforma, mensagem }",
+      "trigger": "executeWorkflowTrigger",
+      "required": true
+    }
+  ],
+  "credentials": [
+    {
+      "key": "supabase",
+      "name": "Supabase REST",
+      "type": "httpHeaderAuth",
+      "description": "Autenticação na API REST do Supabase (apikey + Authorization)",
+      "required": true,
+      "fields": [
+        {
+          "name": "apikey",
+          "label": "Service Role Key",
+          "type": "password",
+          "placeholder": "sua_service_role_key",
+          "envVar": "SUPABASE_SERVICE_KEY"
+        }
+      ],
+      "usedInNodes": [
+        "Buscar Contato Supabase",
+        "Criar Contato",
+        "Salvar Email no Contato",
+        "Atualizar Para Aluno",
+        "Atualizar Para Não-Aluno",
+        "Buscar Contato",
+        "Promover Para Aluno"
+      ]
+    },
+    {
+      "key": "openai",
+      "name": "OpenAI",
+      "type": "openAiApi",
+      "description": "API Key da OpenAI para os agentes GPT-4o-mini e embeddings Ada-002",
+      "required": true,
+      "fields": [
+        {
+          "name": "apiKey",
+          "label": "API Key",
+          "type": "password",
+          "placeholder": "sk-...",
+          "envVar": "OPENAI_API_KEY"
+        }
+      ],
+      "usedInNodes": [
+        "OpenAI Suporte",
+        "OpenAI Vendas",
+        "Embeddings Suporte"
+      ]
+    },
+    {
+      "key": "evolution_api",
+      "name": "Evolution API",
+      "type": "httpHeaderAuth",
+      "description": "API Key da Evolution API para envio de mensagens WhatsApp",
+      "required": true,
+      "fields": [
+        {
+          "name": "apikey",
+          "label": "API Key Evolution",
+          "type": "password",
+          "placeholder": "sua_apikey_evolution",
+          "envVar": "EVOLUTION_API_KEY"
+        }
+      ],
+      "usedInNodes": [
+        "Enviar Resposta Suporte",
+        "Enviar Resposta Vendas",
+        "Enviar Boas-Vindas",
+        "Msg Não Encontrou",
+        "Pedir Email De Novo"
+      ]
+    },
+    {
+      "key": "eduzz",
+      "name": "Eduzz API",
+      "type": "httpHeaderAuth",
+      "description": "Token da API Eduzz para verificação de compras (plano anual)",
+      "required": true,
+      "fields": [
+        {
+          "name": "Token",
+          "label": "Token Eduzz",
+          "type": "password",
+          "placeholder": "sua_api_key_eduzz",
+          "envVar": "EDUZZ_API_KEY"
+        }
+      ],
+      "usedInNodes": [
+        "Consultar Eduzz",
+        "Verificar Eduzz"
+      ]
+    },
+    {
+      "key": "stripe",
+      "name": "Stripe API",
+      "type": "httpHeaderAuth",
+      "description": "Chave secreta Stripe para verificação de clientes e assinaturas ativas",
+      "required": true,
+      "fields": [
+        {
+          "name": "Authorization",
+          "label": "Secret Key (Bearer)",
+          "type": "password",
+          "placeholder": "Bearer sk_live_...",
+          "envVar": "STRIPE_SECRET_KEY"
+        }
+      ],
+      "usedInNodes": [
+        "Consultar Stripe Customer",
+        "Consultar Subscriptions Ativas",
+        "Verificar Stripe Customer",
+        "Buscar Subscriptions"
+      ]
+    }
+  ],
+  "instanceVariables": [
+    {
+      "key": "SUPABASE_PROJECT_ID",
+      "label": "ID do Projeto Supabase",
+      "description": "Usado nas URLs das chamadas REST (ex: https://SEU_PROJETO.supabase.co)",
+      "type": "text",
+      "placeholder": "abcdefghijklmnop",
+      "required": true,
+      "validation": "^[a-z0-9]{20}$"
+    },
+    {
+      "key": "SUPABASE_SERVICE_ROLE_KEY",
+      "label": "Service Role Key Supabase",
+      "description": "Chave de serviço para operações de escrita na API REST",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "EVOLUTION_HOST",
+      "label": "URL do Evolution API",
+      "description": "Endereço completo com porta (ex: http://SEU_IP:8080)",
+      "type": "url",
+      "placeholder": "http://192.168.1.100:8080",
+      "required": true
+    },
+    {
+      "key": "EVOLUTION_INSTANCE_NAME",
+      "label": "Nome da Instância Evolution",
+      "description": "Nome da instância WhatsApp no painel do Evolution API",
+      "type": "text",
+      "placeholder": "minha-instancia",
+      "required": true
+    },
+    {
+      "key": "EVOLUTION_API_KEY",
+      "label": "API Key Evolution",
+      "description": "Chave de acesso ao Evolution API",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "EDUZZ_API_KEY",
+      "label": "Token Eduzz",
+      "description": "Token da API Eduzz (encontrado em Perfil → API)",
+      "type": "password",
+      "required": true
+    },
+    {
+      "key": "EDUZZ_PRODUCT_ID",
+      "label": "ID do Produto Eduzz",
+      "description": "ID do produto Insta30.AI na Eduzz (plano anual)",
+      "type": "text",
+      "placeholder": "123456",
+      "required": true
+    },
+    {
+      "key": "STRIPE_SECRET_KEY",
+      "label": "Chave Secreta Stripe",
+      "description": "Começa com sk_live_ (produção) ou sk_test_ (teste)",
+      "type": "password",
+      "placeholder": "sk_live_...",
+      "required": true
+    },
+    {
+      "key": "STRIPE_PRODUCT_ID",
+      "label": "ID do Produto Stripe",
+      "description": "ID do produto no Stripe (prod_xxx)",
+      "type": "text",
+      "placeholder": "prod_xxx",
+      "required": true
+    },
+    {
+      "key": "STRIPE_PRICE_ID",
+      "label": "ID do Preço Stripe",
+      "description": "ID do preço no Stripe (price_xxx) — plano mensal",
+      "type": "text",
+      "placeholder": "price_xxx",
+      "required": true
+    },
+    {
+      "key": "CHECKOUT_URL_STRIPE",
+      "label": "Link de Checkout Stripe (mensal)",
+      "description": "URL do checkout para plano mensal",
+      "type": "url",
+      "placeholder": "https://buy.stripe.com/...",
+      "required": true
+    },
+    {
+      "key": "CHECKOUT_URL_EDUZZ",
+      "label": "Link de Checkout Eduzz (anual)",
+      "description": "URL do checkout para plano anual",
+      "type": "url",
+      "placeholder": "https://eduzz.com/...",
+      "required": true
+    },
+    {
+      "key": "VECTOR_SEARCH_TABLE",
+      "label": "Tabela do Supabase Vector Search",
+      "description": "Nome da tabela usada pelo nó Supabase Vector Search no workflow principal",
+      "type": "text",
+      "placeholder": "documents",
+      "default": "documents",
+      "required": true
+    },
+    {
+      "key": "DASHBOARD_URL",
+      "label": "URL do Dashboard Insta30.AI",
+      "description": "URL pública do dashboard (sem barra final). Defina também como variável de ambiente DASHBOARD_URL no n8n para que os nós de telemetria possam usá-la via $env.DASHBOARD_URL.",
+      "type": "url",
+      "placeholder": "https://dashboard.seudominio.com",
+      "required": true
+    }
+  ],
+  "provisioningSteps": [
+    {
+      "step": 1,
+      "key": "validate_connection",
+      "label": "Validar conexão com n8n",
+      "description": "Testa a API Key e conectividade com a instância n8n",
+      "endpoint": "GET /api/v1/workflows"
+    },
+    {
+      "step": 2,
+      "key": "import_workflows",
+      "label": "Importar workflows",
+      "description": "Importa workflow_main.json e workflow_verificar_aluno.json via API n8n",
+      "endpoint": "POST /api/v1/workflows"
+    },
+    {
+      "step": 3,
+      "key": "configure_credentials",
+      "label": "Criar/validar credenciais",
+      "description": "Cria as 5 credenciais: Supabase, OpenAI, Evolution API, Eduzz, Stripe",
+      "endpoint": "POST /api/v1/credentials"
+    },
+    {
+      "step": 4,
+      "key": "configure_variables",
+      "label": "Configurar variáveis",
+      "description": "Substitui os placeholders nos JSONs pelos valores reais da instância",
+      "endpoint": "n/a (processado localmente)"
+    },
+    {
+      "step": 5,
+      "key": "activate_workflows",
+      "label": "Ativar workflows",
+      "description": "Ativa os dois workflows importados",
+      "endpoint": "PATCH /api/v1/workflows/:id"
+    },
+    {
+      "step": 6,
+      "key": "smoke_test",
+      "label": "Teste de fumaça",
+      "description": "Envia payload de teste e registra resultado em workflow_telemetry",
+      "endpoint": "POST /api/v1/workflows/:id/run"
+    }
+  ],
+  "mandatoryChecks": [
+    {
+      "key": "vector_search_table_filled",
+      "label": "Vector Search tableName preenchido",
+      "description": "O campo VECTOR_SEARCH_TABLE não pode ficar vazio. Padrão: documents",
+      "field": "VECTOR_SEARCH_TABLE"
+    },
+    {
+      "key": "supabase_url_reachable",
+      "label": "URL do Supabase acessível",
+      "description": "A URL https://{SUPABASE_PROJECT_ID}.supabase.co deve responder",
+      "field": "SUPABASE_PROJECT_ID"
+    },
+    {
+      "key": "evolution_host_reachable",
+      "label": "Evolution API acessível",
+      "description": "A URL do Evolution API deve responder ao ping",
+      "field": "EVOLUTION_HOST"
+    },
+    {
+      "key": "stripe_key_prefix",
+      "label": "Chave Stripe válida",
+      "description": "Deve começar com sk_live_ ou sk_test_",
+      "field": "STRIPE_SECRET_KEY",
+      "validation": "^sk_(live|test)_"
+    },
+    {
+      "key": "dashboard_url_prefix",
+      "label": "URL do Dashboard válida",
+      "description": "Deve começar com https:// e não pode terminar com /",
+      "field": "DASHBOARD_URL",
+      "validation": "^https://.+[^/]$"
+    }
+  ]
+}
