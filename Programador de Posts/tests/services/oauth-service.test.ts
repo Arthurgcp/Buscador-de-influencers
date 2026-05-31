@@ -26,4 +26,30 @@ describe("buildOAuthStartUrl", () => {
       "scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.upload",
     );
   });
+
+  it("builds Instagram OAuth URL with publishing scopes", () => {
+    const url = buildOAuthStartUrl({
+      platform: "instagram",
+      clientId: "client_meta",
+      redirectUri: "https://app.example/api/oauth/instagram/callback",
+      state: "state_123",
+    });
+
+    expect(url).toContain("client_id=client_meta");
+    expect(url).toContain("instagram_basic");
+    expect(url).toContain("instagram_content_publish");
+  });
+
+  it("builds Facebook OAuth URL with page publishing scopes", () => {
+    const url = buildOAuthStartUrl({
+      platform: "facebook",
+      clientId: "client_meta",
+      redirectUri: "https://app.example/api/oauth/facebook/callback",
+      state: "state_123",
+    });
+
+    expect(url).toContain("client_id=client_meta");
+    expect(url).toContain("pages_show_list");
+    expect(url).toContain("pages_manage_posts");
+  });
 });
